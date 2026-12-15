@@ -56,7 +56,7 @@
       appearance: none;
       -webkit-appearance: none;
       background-color: rgba(235, 50, 42, 0.08);
-      border: 1.5px solid rgba(255, 74, 61, 0.82);
+      border: 1.5px solid rgba(255, 74, 61, 0.85);
       border-radius: 9999px;
       color: #fff2f1;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
@@ -71,7 +71,7 @@
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
       box-shadow:
-        0 0 24px rgba(255, 55, 45, 0.28),
+        0 0 24px rgba(255, 55, 45, 0.3),
         inset 0 0 12px rgba(255, 74, 61, 0.14);
       animation: buttonBreathe 2.6s ease-in-out infinite;
       transition: transform 140ms ease, background-color 140ms ease;
@@ -79,23 +79,23 @@
 
     #startBtn:active {
       transform: scale(0.95);
-      background-color: rgba(235, 50, 42, 0.2);
+      background-color: rgba(235, 50, 42, 0.22);
     }
 
     @keyframes buttonBreathe {
       0%, 100% {
         transform: scale(1);
-        border-color: rgba(255, 74, 61, 0.68);
+        border-color: rgba(255, 74, 61, 0.7);
         box-shadow:
           0 0 20px rgba(255, 55, 45, 0.24),
           inset 0 0 10px rgba(255, 74, 61, 0.12);
       }
       50% {
         transform: scale(1.03);
-        border-color: rgba(255, 102, 92, 0.96);
+        border-color: rgba(255, 102, 92, 0.98);
         box-shadow:
-          0 0 36px rgba(255, 74, 61, 0.5),
-          inset 0 0 16px rgba(255, 74, 61, 0.22);
+          0 0 36px rgba(255, 74, 61, 0.52),
+          inset 0 0 16px rgba(255, 74, 61, 0.24);
       }
     }
 
@@ -118,7 +118,7 @@
       "use strict";
 
       /* =====================================================================
-         1. DOM VE SABİTLER
+         1. DOM REFERANSLARI VE SABİTLER
          ===================================================================== */
       const startOverlay = document.getElementById("startOverlay");
       const startBtn = document.getElementById("startBtn");
@@ -126,17 +126,21 @@
       const canvas = document.getElementById("heartCanvas");
       const ctx = canvas.getContext("2d", { alpha: false });
 
+      // Statik kelimeler, başlık ve kalp aurası için ekran dışı katmanlar (120 Hz)
       const staticCanvas = document.createElement("canvas");
       const staticCtx = staticCanvas.getContext("2d");
 
       const titleCanvas = document.createElement("canvas");
       const titleCtx = titleCanvas.getContext("2d");
 
+      const heartGlowCanvas = document.createElement("canvas");
+      const heartGlowCtx = heartGlowCanvas.getContext("2d");
+
       const TITLE_TEXT = "SENİ SEVİYORUM MİNNOŞUM";
       const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif';
       const TOTAL_BUILD_TIME = 6.0;
       const APPEAR_DUR = 0.85;
-      const BASS_HZ = 54 / 60; // Massive Attack - Angel (54 BPM ağır bas)
+      const BASS_HZ = 54 / 60; // Massive Attack - Angel (108 BPM / 54 BPM ağır bas)
 
       /* =====================================================================
          2. 115 FARKLI DİLDE "SENİ SEVİYORUM" HAVUZU
@@ -168,9 +172,9 @@
       ];
 
       /* =====================================================================
-         3. ÖNCEDEN ÇİZİLMİŞ SPRITE KATMANLARI (shadowBlur KULLANILMAZ)
+         3. ÖNCEDEN ÇİZİLMİŞ PARLAMA SPRITE'LARI (shadowBlur KULLANILMAZ)
          ===================================================================== */
-      function makeGlowSprite(w, h, stops) {
+      function makeRadialSprite(w, h, stops) {
         const c = document.createElement("canvas");
         c.width = w;
         c.height = h;
@@ -184,50 +188,22 @@
         return c;
       }
 
-      const bgGlowCanvas = makeGlowSprite(256, 256, [
-        [0, "rgba(155, 18, 28, 1)"],
-        [0.5, "rgba(82, 10, 18, 0.42)"],
-        [1, "rgba(0, 0, 0, 0)"]
-      ]);
-
-      const wordGlowCanvas = makeGlowSprite(128, 64, [
-        [0, "rgba(255, 255, 255, 0.72)"],
-        [0.45, "rgba(255, 195, 186, 0.26)"],
+      const wordGlowCanvas = makeRadialSprite(128, 64, [
+        [0, "rgba(255, 255, 255, 0.78)"],
+        [0.45, "rgba(255, 196, 188, 0.28)"],
         [1, "rgba(255, 255, 255, 0)"]
       ]);
 
-      const emberCanvas = makeGlowSprite(16, 16, [
-        [0, "rgba(255, 95, 82, 0.9)"],
-        [0.45, "rgba(220, 38, 38, 0.35)"],
-        [1, "rgba(220, 38, 38, 0)"]
+      const emberCanvas = makeRadialSprite(16, 16, [
+        [0, "rgba(255, 102, 86, 0.9)"],
+        [0.45, "rgba(225, 42, 40, 0.35)"],
+        [1, "rgba(225, 42, 40, 0)"]
       ]);
 
       /* =====================================================================
-         4. METİN GENİŞLİKLERİNİ TEK SEFERDE ÖLÇ (ANİMASYONDA measureText YOK)
-         ===================================================================== */
-      const REF_FONT = 20;
-      const langWidthRatios = new Float32Array(LANGS.length);
-      let titleWidthRatio = 12;
-
-      (function premeasure() {
-        const mc = document.createElement("canvas");
-        const mCtx = mc.getContext("2d");
-        mCtx.font = "500 " + REF_FONT + "px " + FONT_FAMILY;
-        for (let i = 0; i < LANGS.length; i++) {
-          langWidthRatios[i] = Math.max(0.5, mCtx.measureText(LANGS[i]).width / REF_FONT);
-        }
-        mCtx.font = "700 " + REF_FONT + "px " + FONT_FAMILY;
-        titleWidthRatio = Math.max(1, mCtx.measureText(TITLE_TEXT).width / REF_FONT);
-      })();
-
-      const langsByWidth = LANGS.map(function (_, i) {
-        return i;
-      }).sort(function (a, b) {
-        return langWidthRatios[a] - langWidthRatios[b];
-      });
-
-      /* =====================================================================
-         5. PARAMETRİK KALP EĞRİSİ
+         4. PARAMETRİK KALP EĞRİSİ
+            x(t) = 16 sin^3(t)
+            y(t) = 13 cos(t) - 5 cos(2t) - 2 cos(3t) - cos(4t)
          ===================================================================== */
       const POLY_SAMPLES = 720;
       const heartPoly = [];
@@ -248,6 +224,7 @@
 
       const polyWidth = polyMaxX - polyMinX;
       const polyHeight = polyMaxY - polyMinY;
+      const polyMidY = (polyMinY + polyMaxY) * 0.5;
 
       function getScanlineSegments(scanY) {
         const hits = [];
@@ -261,19 +238,57 @@
         hits.sort(function (a, b) { return a - b; });
         const segs = [];
         for (let i = 0; i + 1 < hits.length; i += 2) {
-          if (hits[i + 1] - hits[i] > 0.12) {
+          if (hits[i + 1] - hits[i] > 0.1) {
             segs.push([hits[i], hits[i + 1]]);
           }
         }
         return segs;
       }
 
+      // Kalp şeklinde koyu kızıl arka plan aurasını bir kere çizer (0 shadowBlur)
+      function buildHeartGlowSprite() {
+        const size = 320;
+        heartGlowCanvas.width = size;
+        heartGlowCanvas.height = size;
+        heartGlowCtx.clearRect(0, 0, size, size);
+
+        const cx = size * 0.5;
+        const cy = size * 0.5;
+        const baseScale = (size * 0.62) / polyWidth;
+
+        for (let layer = 14; layer >= 0; layer--) {
+          const ratio = layer / 14;
+          const sc = baseScale * (0.9 + ratio * 0.44);
+          const alpha = 0.018 + (1 - ratio) * 0.042;
+
+          heartGlowCtx.beginPath();
+          for (let i = 0; i < POLY_SAMPLES; i += 2) {
+            const p = heartPoly[i];
+            const px = cx + p.x * sc;
+            const py = cy - (p.y - polyMidY) * sc;
+            if (i === 0) heartGlowCtx.moveTo(px, py);
+            else heartGlowCtx.lineTo(px, py);
+          }
+          heartGlowCtx.closePath();
+          heartGlowCtx.fillStyle = "rgba(155, 16, 26, " + alpha.toFixed(4) + ")";
+          heartGlowCtx.fill();
+        }
+      }
+
+      buildHeartGlowSprite();
+
       /* =====================================================================
-         6. DURUM VE DİL SEÇİMİ
+         5. DURUM DEĞİŞKENLERİ VE GERÇEK BOYUTTA ÖLÇÜM (ANİMASYONDA 0 measureText)
          ===================================================================== */
       let W = 0, H = 0, dpr = 1, lastW = 0, lastH = 0;
       let slots = [];
       let embers = [];
+
+      let refMeasureSize = 11.2;
+      const baseWidths500 = new Float32Array(LANGS.length);
+      const baseWidths600 = new Float32Array(LANGS.length);
+      let langsByWidth = [];
+      let titleWidthRatio = 12;
 
       let started = false;
       let audioPlaying = false;
@@ -286,54 +301,123 @@
       let titleFontSize = 18, titleY = 0, titleBoxH = 40;
       let heartCenterX = 0, heartCenterY = 0, heartW = 0, heartH = 0;
 
-      function pickFittingLang(maxW, fontSize, avoidSet) {
-        const minR = (maxW * 0.45) / fontSize;
-        const maxR = (maxW * 0.98) / fontSize;
+      function measureAllForBaseSize(baseFont) {
+        refMeasureSize = baseFont;
+        const mc = document.createElement("canvas");
+        const mCtx = mc.getContext("2d");
 
-        for (let i = 0; i < 40; i++) {
-          const idx = Math.floor(Math.random() * LANGS.length);
-          if (avoidSet && avoidSet.has(idx)) continue;
-          const r = langWidthRatios[idx];
-          if (r >= minR && r <= maxR) return idx;
+        mCtx.font = "500 " + baseFont.toFixed(2) + "px " + FONT_FAMILY;
+        for (let i = 0; i < LANGS.length; i++) {
+          // +1.5px güvenlik payı: farklı yazı sistemlerinin (Arapça/Hint/CJK) taşmasını önler
+          baseWidths500[i] = Math.max(8, mCtx.measureText(LANGS[i]).width + 1.5);
         }
 
-        const fit = [];
+        mCtx.font = "600 " + baseFont.toFixed(2) + "px " + FONT_FAMILY;
+        for (let i = 0; i < LANGS.length; i++) {
+          baseWidths600[i] = Math.max(8, mCtx.measureText(LANGS[i]).width + 1.8);
+        }
+
+        mCtx.font = "700 20px " + FONT_FAMILY;
+        titleWidthRatio = Math.max(1, mCtx.measureText(TITLE_TEXT).width / 20);
+
+        langsByWidth = LANGS.map(function (_, i) { return i; }).sort(function (a, b) {
+          return baseWidths500[a] - baseWidths500[b];
+        });
+      }
+
+      function getLangWidth(idx, fontSize, isBold) {
+        const arr = isBold ? baseWidths600 : baseWidths500;
+        return arr[idx] * (fontSize / refMeasureSize);
+      }
+
+      function pickFittingLang(maxW, fontSize, isBold, avoidSet, minFillRatio) {
+        const minW = maxW * (minFillRatio || 0.52);
+        const maxAllowed = maxW * 0.96;
+
+        // 1. Önce avoidSet dışında ve ideal genişlik aralığında rastgele ara
+        const ideal = [];
+        for (let i = 0; i < LANGS.length; i++) {
+          if (avoidSet && avoidSet.has(i)) continue;
+          const w = getLangWidth(i, fontSize, isBold);
+          if (w >= minW && w <= maxAllowed) {
+            ideal.push(i);
+          }
+        }
+        if (ideal.length > 0) {
+          return ideal[Math.floor(Math.random() * ideal.length)];
+        }
+
+        // 2. Sığan herhangi bir kullanılmamış dil (en uygun olanlara öncelik)
+        const fits = [];
         for (let i = 0; i < langsByWidth.length; i++) {
           const idx = langsByWidth[i];
-          if (langWidthRatios[idx] * fontSize > maxW * 0.98) break;
           if (avoidSet && avoidSet.has(idx)) continue;
-          fit.push(idx);
+          const w = getLangWidth(idx, fontSize, isBold);
+          if (w <= maxAllowed) {
+            fits.push(idx);
+          }
         }
-        if (fit.length > 0) return fit[Math.floor(Math.random() * fit.length)];
+        if (fits.length > 0) {
+          // Sığanların en geniş %55'inden seç ki yuva boş kalmasın
+          const startIdx = Math.floor(fits.length * 0.45);
+          return fits[startIdx + Math.floor(Math.random() * (fits.length - startIdx))];
+        }
 
+        // 3. Yedek: avoidSet dışındaki en kısa dil
         for (let i = 0; i < langsByWidth.length; i++) {
-          if (!avoidSet || !avoidSet.has(langsByWidth[i])) return langsByWidth[i];
+          const idx = langsByWidth[i];
+          if (!avoidSet || !avoidSet.has(idx)) return idx;
         }
         return langsByWidth[0];
       }
 
       function pickNextLang(slot) {
-        const avoid = new Set([slot.lang]);
-        const rx = Math.max(slot.maxW * 1.7, 115);
-        const ry = slot.rowH * 2.2;
+        // Önce ekrandaki tüm aktif dilleri kaçınma listesine al (sıfır kopya için)
+        const allVisible = new Set([slot.lang]);
+        const nearAvoid = new Set([slot.lang]);
+        const rx = Math.max(slot.maxW * 1.9, 130);
+        const ry = slot.rowH * 2.6;
+
         for (let i = 0; i < slots.length; i++) {
           const o = slots[i];
           if (o === slot) continue;
+          allVisible.add(o.lang);
+          if (o.nextLang !== -1) allVisible.add(o.nextLang);
+
           if (Math.abs(o.cx - slot.cx) < rx && Math.abs(o.cy - slot.cy) < ry) {
-            avoid.add(o.lang);
-            if (o.nextLang !== -1) avoid.add(o.nextLang);
+            nearAvoid.add(o.lang);
+            if (o.nextLang !== -1) nearAvoid.add(o.nextLang);
           }
         }
-        return pickFittingLang(slot.maxW, slot.fontSize, avoid);
+
+        // Ekranda hiç olmayan ve yuvaya tam sığan bir dil bulmaya çalış
+        const maxAllowed = slot.maxW * 0.96;
+        const minW = slot.maxW * 0.55;
+        const freshPool = [];
+        for (let i = 0; i < LANGS.length; i++) {
+          if (allVisible.has(i)) continue;
+          const w = getLangWidth(i, slot.fontSize, slot.isEdge);
+          if (w >= minW && w <= maxAllowed) {
+            freshPool.push(i);
+          }
+        }
+        if (freshPool.length > 0) {
+          return freshPool[Math.floor(Math.random() * freshPool.length)];
+        }
+
+        return pickFittingLang(slot.maxW, slot.fontSize, slot.isEdge, nearAvoid, 0.52);
       }
 
       function getVisualCenterX(slot) {
-        const w = Math.min(slot.maxW, langWidthRatios[slot.lang] * slot.fontSize);
+        const w = Math.min(slot.maxW, getLangWidth(slot.lang, slot.fontSize, slot.isEdge));
         if (slot.align === "left") return slot.x + w * 0.5;
         if (slot.align === "right") return slot.x - w * 0.5;
         return slot.x;
       }
 
+      /* =====================================================================
+         6. ÇİZİM YARDIMCILARI
+         ===================================================================== */
       function drawSlotText(target, slot, text, color, alpha, scale) {
         if (alpha <= 0.005) return;
         target.save();
@@ -376,25 +460,25 @@
         titleCtx.font = "700 " + titleFontSize.toFixed(2) + "px " + FONT_FAMILY;
         titleCtx.textAlign = "center";
         titleCtx.textBaseline = "middle";
-        titleCtx.globalAlpha = 0.25;
-        titleCtx.fillStyle = "#ff2e22";
+
+        titleCtx.globalAlpha = 0.28;
+        titleCtx.fillStyle = "#ff2b20";
         titleCtx.fillText(TITLE_TEXT, W * 0.5, titleBoxH * 0.5 + 1);
+
         titleCtx.globalAlpha = 1;
-        titleCtx.fillStyle = "#ff5b4d";
+        titleCtx.fillStyle = "#ff6152";
         titleCtx.fillText(TITLE_TEXT, W * 0.5, titleBoxH * 0.5);
       }
 
-      /* =====================================================================
-         7. KALP VE BAŞLIK YERLEŞİMİ (ÇAKIŞMASIZ, ORGANİK ARALIKLI)
-         ===================================================================== */
       function makeSlot(opts) {
+        const weight = opts.isEdge ? "600 " : "500 ";
         return {
           x: opts.x,
           cx: opts.cx,
           cy: opts.cy,
           align: opts.align,
           fontSize: opts.fs,
-          fontStr: "500 " + opts.fs.toFixed(2) + "px " + FONT_FAMILY,
+          fontStr: weight + opts.fs.toFixed(2) + "px " + FONT_FAMILY,
           maxW: opts.maxW,
           rowH: opts.rowH,
           lang: opts.lang,
@@ -413,6 +497,9 @@
         };
       }
 
+      /* =====================================================================
+         7. KESKİN SİLUETLİ, ÇAKIŞMASIZ KALP YERLEŞİMİ
+         ===================================================================== */
       function buildHeart(alreadyComplete) {
         dpr = Math.min(window.devicePixelRatio || 1, 2);
         W = Math.max(1, window.innerWidth);
@@ -432,13 +519,23 @@
         staticCtx.clearRect(0, 0, W, H);
 
         const isMobile = W < 540;
-        heartW = Math.min(W * 0.92, H * 0.54);
-        heartH = heartW * (polyHeight / polyWidth) * 1.04;
+        heartW = Math.min(W * 0.93, H * 0.56);
+        heartH = heartW * (polyHeight / polyWidth) * 1.02;
 
-        titleFontSize = Math.max(14, Math.min(40, (heartW * 0.95) / titleWidthRatio));
-        const titleGap = Math.max(22, heartH * 0.085);
+        const rows = isMobile ? 22 : 25;
+        const startFrac = 0.024;
+        const endFrac = 0.935;
+        const spanH = heartH * (endFrac - startFrac);
+        const rowH = spanH / (rows - 1);
+        const baseFont = Math.max(10.4, Math.min(13.6, rowH * 0.74));
+        const minGutter = Math.max(9, baseFont * 0.85);
+
+        measureAllForBaseSize(baseFont);
+
+        titleFontSize = Math.max(14, Math.min(40, (heartW * 0.94) / titleWidthRatio));
+        const titleGap = Math.max(20, heartH * 0.085);
         const totalBlockH = titleFontSize + titleGap + heartH;
-        const blockTop = Math.max(28, (H - totalBlockH) * 0.5);
+        const blockTop = Math.max(26, (H - totalBlockH) * 0.5);
 
         titleY = blockTop + titleFontSize * 0.5;
         heartCenterX = W * 0.5;
@@ -448,100 +545,156 @@
 
         const scaleX = heartW / polyWidth;
         const scaleY = heartH / polyHeight;
-        const polyMidY = (polyMinY + polyMaxY) * 0.5;
-
-        const rows = isMobile ? 19 : 23;
-        const rowH = heartH / rows;
-        const baseFont = Math.max(11, Math.min(14.8, rowH * 0.65));
-        const minGap = Math.max(8, baseFont * 0.68);
 
         const created = [];
-        let tipPlaced = false;
+        const globalUsed = new Set();
 
         for (let r = 0; r < rows; r++) {
-          const frac = (r + 0.5) / rows;
+          const frac = startFrac + (r / (rows - 1)) * (endFrac - startFrac);
           const scanY = polyMaxY - frac * polyHeight;
           const segs = getScanlineSegments(scanY);
           const baseY = heartCenterY - (scanY - polyMidY) * scaleY;
-          const isLast = r === rows - 1;
 
           for (let s = 0; s < segs.length; s++) {
             const px1 = heartCenterX + segs[s][0] * scaleX;
             const px2 = heartCenterX + segs[s][1] * scaleX;
             const segW = px2 - px1;
 
-            if (isLast && segW < baseFont * 2.2) {
-              const tipFs = baseFont * 0.84;
-              const tipW = Math.max(segW, baseFont * 2.6);
-              created.push(makeSlot({
-                x: heartCenterX, cx: heartCenterX, cy: baseY, align: "center",
-                fs: tipFs, maxW: tipW, rowH: rowH,
-                lang: pickFittingLang(tipW, tipFs, null),
-                isEdge: true, normY: frac, isStatic: !!alreadyComplete,
-                r: 255, g: 76, b: 64
-              }));
-              tipPlaced = true;
-              continue;
+            // Eğri daralıp 16px altına indiyse taşırma yapma
+            if (segW < 16) continue;
+
+            // Alt sivri uç ve üst tepe uçları için orantılı hafif ölçekleme (asla taşmadan)
+            let localBaseFont = baseFont;
+            if (segW < baseFont * 3.0) {
+              localBaseFont = Math.max(8.4, baseFont * 0.8);
+            } else if (segW < baseFont * 4.5) {
+              localBaseFont = Math.max(9.2, baseFont * 0.88);
             }
 
-            if (segW < baseFont * 1.4) continue;
-
-            const rowUsed = new Set();
             const items = [];
             let rawW = 0;
+            const rowPicked = new Set();
 
-            if (segW < baseFont * 4.5) {
-              const fs = baseFont * (0.9 + Math.random() * 0.12);
-              const allowed = segs.length > 1 ? segW : Math.max(segW, baseFont * 2.5);
-              const lang = pickFittingLang(allowed, fs, rowUsed);
-              const w = Math.min(allowed, langWidthRatios[lang] * fs);
-              items.push({ lang: lang, fs: fs, w: w });
-              rawW = w;
+            // Dar segmentlerde (üst lob tepesi veya alt sivri uç) kesin 1 kelime (segW içine kilitli)
+            if (segW < localBaseFont * 6.8) {
+              const avoid = globalUsed.size < LANGS.length - 8 ? globalUsed : rowPicked;
+              const lang = pickFittingLang(segW, localBaseFont, true, avoid, 0.55);
+              const measuredW = getLangWidth(lang, localBaseFont, true);
+
+              // Sığması için gerekirse sadece bu dar uçta yazı boyutunu orantılı küçült
+              const fitFs = measuredW > segW ? Math.max(8.0, localBaseFont * (segW / measuredW) * 0.96) : localBaseFont;
+              const finalW = Math.min(segW, getLangWidth(lang, fitFs, true));
+
+              globalUsed.add(lang);
+              rowPicked.add(lang);
+              items.push({ lang: lang, fs: fitFs, w: finalW, isEdge: true });
+              rawW = finalW;
             } else {
-              for (let a = 0; a < 48; a++) {
-                const remain = segW - (rawW + items.length * minGap);
-                if (remain < baseFont * 2.2) break;
-                const fs = baseFont * (0.9 + Math.random() * 0.2);
+              // Geniş segmentlerde organik kelime dizilimi (sıfır çakışma)
+              const targetCount = Math.max(2, Math.min(6, Math.round(segW / (baseFont * 5.8))));
+
+              for (let a = 0; a < 90; a++) {
+                const remain = segW - rawW - items.length * minGutter;
+                if (remain < baseFont * 2.4) break;
+                if (items.length >= targetCount && remain < baseFont * 4.6) break;
+
+                const isFirst = items.length === 0;
+                const fs = baseFont * (0.93 + Math.random() * 0.14);
                 const idx = Math.floor(Math.random() * LANGS.length);
-                if (rowUsed.has(idx)) continue;
-                const w = langWidthRatios[idx] * fs;
+
+                if (rowPicked.has(idx)) continue;
+                if (globalUsed.size < LANGS.length - 6 && globalUsed.has(idx) && a < 65) continue;
+
+                const w = getLangWidth(idx, fs, isFirst);
                 if (w > remain) continue;
-                rowUsed.add(idx);
-                items.push({ lang: idx, fs: fs, w: w });
+                // Tek kelimenin segmentin yarısından fazlasını yutmasını önle (organik dağılım için)
+                if (w > segW * 0.44 && items.length < 2) continue;
+
+                rowPicked.add(idx);
+                globalUsed.add(idx);
+                items.push({ lang: idx, fs: fs, w: w, isEdge: isFirst });
                 rawW += w;
               }
+
+              // Eğer tek kelime kaldıysa ve yer varsa sağ kontur için ikinci bir kısa dil ekle
+              if (items.length === 1) {
+                const remain = segW - rawW - minGutter;
+                if (remain >= baseFont * 2.2) {
+                  const fs = baseFont * 0.95;
+                  const avoid = globalUsed.size < LANGS.length - 8 ? globalUsed : rowPicked;
+                  const lang2 = pickFittingLang(remain, fs, true, avoid, 0.45);
+                  const w2 = getLangWidth(lang2, fs, true);
+                  if (w2 <= remain) {
+                    rowPicked.add(lang2);
+                    globalUsed.add(lang2);
+                    items.push({ lang: lang2, fs: fs, w: w2, isEdge: true });
+                    rawW += w2;
+                  }
+                }
+              }
+
               if (items.length === 0) {
-                const fs = baseFont * 0.92;
-                const lang = pickFittingLang(segW, fs, rowUsed);
-                items.push({ lang: lang, fs: fs, w: Math.min(segW, langWidthRatios[lang] * fs) });
-                rawW = items[0].w;
+                const avoid = globalUsed.size < LANGS.length - 8 ? globalUsed : rowPicked;
+                const lang = pickFittingLang(segW, baseFont, true, avoid, 0.55);
+                const w = Math.min(segW, getLangWidth(lang, baseFont, true));
+                globalUsed.add(lang);
+                items.push({ lang: lang, fs: baseFont, w: w, isEdge: true });
+                rawW = w;
+              }
+            }
+
+            // Son kelimenin kontur (kalın) genişliğini güncelle
+            if (items.length >= 2) {
+              const last = items[items.length - 1];
+              const boldW = getLangWidth(last.lang, last.fs, true);
+              const newTotal = rawW - last.w + boldW;
+              if (newTotal + (items.length - 1) * minGutter <= segW) {
+                rawW = newTotal;
+                last.w = boldW;
+                last.isEdge = true;
               }
             }
 
             if (items.length === 1) {
               const it = items[0];
               const cx = (px1 + px2) * 0.5;
-              const maxW = segs.length > 1 ? segW : Math.max(segW, baseFont * 2.5);
+              const cy = baseY + (Math.random() - 0.5) * rowH * 0.08;
               created.push(makeSlot({
-                x: cx, cx: cx, cy: baseY + (Math.random() - 0.5) * rowH * 0.1,
-                align: "center", fs: it.fs, maxW: maxW, rowH: rowH, lang: it.lang,
-                isEdge: true, normY: frac, isStatic: !!alreadyComplete,
-                r: 255, g: 76, b: 64
+                x: cx,
+                cx: cx,
+                cy: cy,
+                align: "center",
+                fs: it.fs,
+                maxW: segW,
+                rowH: rowH,
+                lang: it.lang,
+                isEdge: true,
+                normY: frac,
+                isStatic: !!alreadyComplete,
+                r: 255,
+                g: 92,
+                b: 76
               }));
             } else {
+              // Garantili minGutter + organik ekstra boşluk dağılımı
               const gapCount = items.length - 1;
-              const minBase = gapCount * minGap * 0.85;
-              const extra = Math.max(0, segW - rawW - minBase);
+              const extraSlack = Math.max(0, segW - rawW - gapCount * minGutter);
               const weights = [];
               let wSum = 0;
+
               for (let g = 0; g < gapCount; g++) {
-                const gw = 0.65 + Math.random() * 0.85;
+                const gw = 0.45 + Math.random() * 1.1;
                 weights.push(gw);
                 wSum += gw;
               }
-              const gaps = weights.map(function (gw) {
-                return minGap * 0.85 + (gw / wSum) * extra;
-              });
+
+              const gaps = [];
+              const extras = [];
+              for (let g = 0; g < gapCount; g++) {
+                const ex = (weights[g] / wSum) * extraSlack;
+                extras.push(ex);
+                gaps.push(minGutter + ex);
+              }
 
               let cursor = px1;
               for (let k = 0; k < items.length; k++) {
@@ -549,29 +702,37 @@
                 const isL = k === 0;
                 const isR = k === items.length - 1;
                 const isEdge = isL || isR;
-                const lg = isL ? 0 : gaps[k - 1];
+                const exL = isL ? 0 : extras[k - 1];
+                const exR = isR ? 0 : extras[k];
                 const rg = isR ? 0 : gaps[k];
 
                 let xPos = cursor + it.w * 0.5;
                 let align = "center";
                 let maxW = it.w;
 
+                // Sıkı kutu sınırı: iki komşu arasında her zaman >= minGutter boşluk kalır
                 if (isL) {
                   xPos = px1;
                   align = "left";
-                  maxW = it.w + Math.max(0, rg * 0.38 - 2);
+                  maxW = it.w + exR * 0.32;
                 } else if (isR) {
                   xPos = px2;
                   align = "right";
-                  maxW = it.w + Math.max(0, lg * 0.38 - 2);
+                  maxW = it.w + exL * 0.32;
                 } else {
-                  maxW = it.w + Math.max(0, Math.min(lg, rg) * 0.38 - 2) * 2;
+                  const sym = Math.min(exL, exR) * 0.32;
+                  maxW = it.w + sym * 2;
                 }
+
+                // Canlı mercan-kırmızı tonlar (kenarlar daha parlak, iç kısım zengin mercan)
+                const cr = isEdge ? 255 : 238 + Math.floor(Math.random() * 16);
+                const cg = isEdge ? 90 + Math.floor(Math.random() * 14) : 56 + Math.floor(Math.random() * 22);
+                const cb = isEdge ? 74 + Math.floor(Math.random() * 12) : 50 + Math.floor(Math.random() * 16);
 
                 created.push(makeSlot({
                   x: xPos,
                   cx: cursor + it.w * 0.5,
-                  cy: baseY + (Math.random() - 0.5) * rowH * 0.14,
+                  cy: baseY + (Math.random() - 0.5) * rowH * 0.11,
                   align: align,
                   fs: it.fs,
                   maxW: maxW,
@@ -580,9 +741,9 @@
                   isEdge: isEdge,
                   normY: frac,
                   isStatic: !!alreadyComplete,
-                  r: isEdge ? 255 : 230 + Math.floor(Math.random() * 20),
-                  g: isEdge ? 76 : 48 + Math.floor(Math.random() * 24),
-                  b: isEdge ? 64 : 44 + Math.floor(Math.random() * 18)
+                  r: cr,
+                  g: cg,
+                  b: cb
                 }));
 
                 cursor += it.w + rg;
@@ -591,25 +752,14 @@
           }
         }
 
-        if (!tipPlaced) {
-          const tipFs = baseFont * 0.84;
-          const tipW = baseFont * 2.6;
-          created.push(makeSlot({
-            x: heartCenterX, cx: heartCenterX, cy: heartCenterY + heartH * 0.485,
-            align: "center", fs: tipFs, maxW: tipW, rowH: rowH,
-            lang: pickFittingLang(tipW, tipFs, null),
-            isEdge: true, normY: 1, isStatic: !!alreadyComplete,
-            r: 255, g: 76, b: 64
-          }));
-        }
-
+        // ~6 saniyede akışkan oluşum sırası (önce kontur, hemen ardından iç dolgu)
         const maxStart = TOTAL_BUILD_TIME - APPEAR_DUR;
         for (let i = 0; i < created.length; i++) {
           const s = created[i];
           if (!alreadyComplete) {
-            const lead = s.isEdge ? -0.09 : 0.05;
-            const order = Math.max(0, Math.min(1, s.normY * 0.86 + lead + (Math.random() - 0.5) * 0.16));
-            s.appearAt = 0.15 + order * (maxStart - 0.15);
+            const lead = s.isEdge ? -0.1 : 0.06;
+            const order = Math.max(0, Math.min(1, s.normY * 0.85 + lead + (Math.random() - 0.5) * 0.14));
+            s.appearAt = 0.12 + order * (maxStart - 0.12);
           }
         }
 
@@ -622,13 +772,13 @@
         embers = [];
         for (let i = 0; i < 14; i++) {
           embers.push({
-            x: heartCenterX + (Math.random() - 0.5) * heartW * 1.15,
-            y: heartCenterY + (Math.random() - 0.5) * heartH * 1.15,
+            x: heartCenterX + (Math.random() - 0.5) * heartW * 1.12,
+            y: heartCenterY + (Math.random() - 0.5) * heartH * 1.12,
             vy: 6 + Math.random() * 10,
             phase: Math.random() * Math.PI * 2,
             amp: 6 + Math.random() * 12,
             size: 3 + Math.random() * 4.5,
-            alpha: 0.12 + Math.random() * 0.22
+            alpha: 0.12 + Math.random() * 0.2
           });
         }
       }
@@ -643,7 +793,7 @@
         }
         if (active >= 5 || slots.length === 0) return;
 
-        for (let a = 0; a < 24; a++) {
+        for (let a = 0; a < 28; a++) {
           const s = slots[Math.floor(Math.random() * slots.length)];
           if (!s.isStatic || s.morphStart >= 0) continue;
           s.nextLang = pickNextLang(s);
@@ -662,6 +812,7 @@
         lastFrameTime = now;
         elapsed += dt;
 
+        // Massive Attack - Angel (54 BPM ağır bas) faz senkronu
         musicClock += dt;
         if (bgm && !bgm.paused && bgm.currentTime > 0) {
           const diff = bgm.currentTime - musicClock;
@@ -673,16 +824,20 @@
         const p2 = Math.pow(0.5 + 0.5 * Math.sin(phase * Math.PI * 4 - Math.PI * 0.5), 3.0) * 0.2;
         const beat = Math.min(1, p1 * 0.84 + p2);
 
+        // 1. Saf OLED siyah zemin
         ctx.fillStyle = "#000000";
         ctx.fillRect(0, 0, W, H);
 
+        // 2. Kalp siluetinde koyu kızıl bas aurası (önceden çizilmiş sprite)
         const intro = Math.min(1, elapsed / 2.2);
-        const aura = Math.max(heartW, heartH) * (1.42 + beat * 0.1);
+        const auraW = (heartW / 0.62) * (1.0 + beat * 0.05);
+        const auraH = auraW * 1.02;
         ctx.save();
-        ctx.globalAlpha = intro * (0.24 + beat * 0.28);
-        ctx.drawImage(bgGlowCanvas, heartCenterX - aura * 0.5, heartCenterY - aura * 0.5, aura, aura);
+        ctx.globalAlpha = intro * (0.34 + beat * 0.32);
+        ctx.drawImage(heartGlowCanvas, heartCenterX - auraW * 0.5, heartCenterY - auraH * 0.5, auraW, auraH);
         ctx.restore();
 
+        // 3. Yükselen hafif kızıl parçacıklar
         if (intro > 0.05) {
           const topB = heartCenterY - heartH * 0.65;
           const botB = heartCenterY + heartH * 0.65;
@@ -700,6 +855,7 @@
           ctx.globalAlpha = 1;
         }
 
+        // 4. Üst başlık: "SENİ SEVİYORUM MİNNOŞUM"
         const titleAlpha = Math.min(1, elapsed / 1.4) * (0.9 + beat * 0.1);
         if (titleAlpha > 0.01) {
           ctx.save();
@@ -708,11 +864,13 @@
           ctx.restore();
         }
 
+        // 5. Kalp tamamlandıktan sonra yavaş dil dönüşümleri
         if (elapsed >= TOTAL_BUILD_TIME && elapsed >= nextMorphAt) {
           triggerRandomMorph(elapsed);
           nextMorphAt = elapsed + 0.55 + Math.random() * 0.45;
         }
 
+        // 6. Yerleşen veya dönüşümü biten kelimeleri statik katmana mühürle
         for (let i = 0; i < slots.length; i++) {
           const s = slots[i];
           if (!s.isStatic && s.morphStart < 0) {
@@ -737,6 +895,7 @@
           staticDirty = false;
         }
 
+        // 7. Kalp nabız atışı ve katman çizimi
         const heartScale = 1 + beat * 0.018;
         ctx.save();
         ctx.translate(heartCenterX, heartCenterY);
@@ -757,13 +916,13 @@
             }
 
             const mix = Math.pow(Math.sin(t * Math.PI), 1.15);
-            const curW = Math.min(s.maxW, langWidthRatios[s.lang] * s.fontSize);
+            const curW = Math.min(s.maxW, getLangWidth(s.lang, s.fontSize, s.isEdge));
             const vcx = getVisualCenterX(s);
-            const gw = Math.max(46, curW * 1.45);
-            const gh = s.fontSize * 2.7;
+            const gw = Math.max(42, curW * 1.4);
+            const gh = s.fontSize * 2.6;
 
             ctx.save();
-            ctx.globalAlpha = mix * 0.82;
+            ctx.globalAlpha = mix * 0.8;
             ctx.drawImage(wordGlowCanvas, vcx - gw * 0.5, s.cy - gh * 0.5, gw, gh);
             ctx.restore();
 
@@ -771,7 +930,7 @@
               Math.round(s.r + (255 - s.r) * mix) + "," +
               Math.round(s.g + (255 - s.g) * mix) + "," +
               Math.round(s.b + (255 - s.b) * mix) + ")";
-            drawSlotText(ctx, s, LANGS[s.lang], color, 1, 1 + mix * 0.045);
+            drawSlotText(ctx, s, LANGS[s.lang], color, 1, 1 + mix * 0.03);
           } else {
             const t = (elapsed - s.appearAt) / APPEAR_DUR;
             if (t <= 0) continue;
@@ -781,12 +940,12 @@
             const shimmer = Math.sin(c * Math.PI) * 0.65;
 
             if (shimmer > 0.05) {
-              const curW = Math.min(s.maxW, langWidthRatios[s.lang] * s.fontSize);
+              const curW = Math.min(s.maxW, getLangWidth(s.lang, s.fontSize, s.isEdge));
               const vcx = getVisualCenterX(s);
-              const gw = Math.max(42, curW * 1.35);
-              const gh = s.fontSize * 2.4;
+              const gw = Math.max(38, curW * 1.3);
+              const gh = s.fontSize * 2.3;
               ctx.save();
-              ctx.globalAlpha = shimmer * 0.55;
+              ctx.globalAlpha = shimmer * 0.52;
               ctx.drawImage(wordGlowCanvas, vcx - gw * 0.5, s.cy - gh * 0.5, gw, gh);
               ctx.restore();
             }
@@ -795,7 +954,7 @@
               Math.round(s.r + (255 - s.r) * shimmer * 0.7) + "," +
               Math.round(s.g + (255 - s.g) * shimmer * 0.7) + "," +
               Math.round(s.b + (255 - s.b) * shimmer * 0.7) + ")";
-            drawSlotText(ctx, s, LANGS[s.lang], color, ease, 0.84 + 0.16 * ease);
+            drawSlotText(ctx, s, LANGS[s.lang], color, ease, 0.86 + 0.14 * ease);
           }
         }
 
