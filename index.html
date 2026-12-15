@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Seni Seviyorum Minnoşum</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #000000;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    }
+
+    #heartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #startOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background-color: #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 600ms ease;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    #startOverlay.is-fading {
+      opacity: 0;
+    }
+
+    #startOverlay.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #startBtn {
+      appearance: none;
+      -webkit-appearance: none;
+      background-color: rgba(235, 50, 42, 0.08);
+      border: 1.5px solid rgba(255, 74, 61, 0.8);
+      border-radius: 9999px;
+      color: #fff2f1;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      font-size: 1.18rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      padding: 18px 44px;
+      min-width: 230px;
+      min-height: 60px;
+      cursor: pointer;
+      outline: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow:
+        0 0 24px rgba(255, 55, 45, 0.28),
+        inset 0 0 12px rgba(255, 74, 61, 0.14);
+      animation: buttonBreathe 2.6s ease-in-out infinite;
+      transition: transform 140ms ease, background-color 140ms ease;
+    }
+
+    #startBtn:active {
+      transform: scale(0.95);
+      background-color: rgba(235, 50, 42, 0.2);
+    }
+
+    @keyframes buttonBreathe {
+      0%, 100% {
+        transform: scale(1);
+        border-color: rgba(255, 74, 61, 0.68);
+        box-shadow:
+          0 0 20px rgba(255, 55, 45, 0.24),
+          inset 0 0 10px rgba(255, 74, 61, 0.12);
+      }
+      50% {
+        transform: scale(1.03);
+        border-color: rgba(255, 102, 92, 0.96);
+        box-shadow:
+          0 0 36px rgba(255, 74, 61, 0.5),
+          inset 0 0 16px rgba(255, 74, 61, 0.22);
+      }
+    }
+
+    #bgm {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <audio id="bgm" src="./angel.mp3" preload="auto" loop playsinline></audio>
+
+  <canvas id="heartCanvas" aria-label="Seni Seviyorum Minnoşum"></canvas>
+
+  <div id="startOverlay">
+    <button id="startBtn" type="button">Seni Seviyorum</button>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =====================================================================
+         1. DOM REFERANSLARI VE SABİTLER
+         ===================================================================== */
+      const startOverlay = document.getElementById("startOverlay");
+      const startBtn = document.getElementById("startBtn");
+      const bgm = document.getElementById("bgm");
+      const canvas = document.getElementById("heartCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+
+      // Statik kelimeler ve başlık için ekran dışı önbellek katmanları (120 Hz için)
+      const staticCanvas = document.createElement("canvas");
+      const staticCtx = staticCanvas.getContext("2d");
+
+      const titleCanvas = document.createElement("canvas");
+      const titleCtx = titleCanvas.getContext("2d");
+
+      const TITLE_TEXT = "SENİ SEVİYORUM MİNNOŞUM";
+      const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif';
+      const TOTAL_BUILD_TIME = 6.0;
+      const APPEAR_DUR = 0.85;
+      const BASS_BPM = 54; // Massive Attack - Angel (108 BPM / 54 BPM ağır bas)
+      const BASS_HZ = BASS_BPM / 60;
+
+      /* =====================================================================
+         2. 115 DİLDE "SENİ SEVİYORUM" HAVUZU
+         ===================================================================== */
+      const LANGS = [
+        "Seni seviyorum", "I love you", "Te amo", "Je t'aime", "Ich liebe dich",
+        "Ti amo", "Eu te amo", "Я тебя люблю", "愛してる", "사랑해",
+        "我爱你", "أحبك", "Σ' αγαπώ", "Ik hou van jou", "Jag älskar dig",
+        "Kocham cię", "Anh yêu em", "ฉันรักเธอ", "Aku cinta kamu", "मैं तुमसे प्यार करता हूँ",
+        "Я тебе кохаю", "Jeg elsker dig", "Jeg elsker deg", "Minä rakastan sinua", "Miluji tě",
+        "Ľúbim ťa", "Szeretlek", "Te iubesc", "Обичам те", "Volim te",
+        "Ljubim te", "Te dua", "Aš tave myliu", "Es tevi mīlu", "Ma armastan sind",
+        "Ég elska þig", "T'estimo", "Maite zaitut", "Ámote", "Tá grá agam duit",
+        "Rwy'n dy garu di", "Tha gaol agam ort", "Inħobbok", "Ech hunn dech gär", "Mi amas vin",
+        "Mən səni sevirəm", "Men seni sevaman", "Мен сені жақсы көремін", "Мен сени сүйөм", "Men seni söýýärin",
+        "دوستت دارم", "Ez ji te hez dikim", "زه تا سره مینه لرم", "Ես քեզ սիրում եմ", "მიყვარხარ",
+        "אני אוהב אותך", "আমি তোমায় ভালোবাসি", "میں تم سے پیار کرتا ہوں", "நான் உன்னை காதலிக்கிறேன்", "నేను నిన్ను ప్రేమిస్తున్నాను",
+        "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", "मी तुझ्यावर प्रेम करतो", "હું તને પ્રેમ કરું છું", "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ",
+        "म तिमीलाई माया गर्छु", "මම ඔයාට ආදරෙයි", "မင်းကိုချစ်တယ်", "ខ្ញុំស្រឡាញ់អ្នក", "ຂ້ອຍຮັກເຈົ້າ",
+        "Saya sayang awak", "Mahal kita", "Gihigugma ko ikaw", "Aroha ahau ki a koe", "Aloha au iā 'oe",
+        "Ou te alofa ia te oe", "Nakupenda", "Ngiyakuthanda", "Ndiyakuthanda", "Ke a go rata",
+        "Ndinokuda", "Mo nifẹ rẹ", "A hụrụ m gị n'anya", "Ina son ka", "Waan ku jeclahay",
+        "እወድሃለሁ", "Tiako ianao", "Би чамд хайртай", "ང་ཁྱོད་ལ་དགའ་པོ་ཡོད", "مەن سېنى ياخشى كۆرىمەن",
+        "Мин сине яратам", "Мин һине яратам", "Эпӗ сана юрататӑп", "Я цябе кахаю", "Те сакам",
+        "Te quiero", "Amo-te", "Ti voglio bene", "Ik hâld fan dy", "Ek is lief vir jou",
+        "Mwen renmen ou", "Kuyayki", "Rohayhu", "Nimitztlazohtla", "Kuv hlub koj",
+        "T'aimi", "Ti tengu caru", "T'amo", "Mi ti amo", "Eg elskar deg",
+        "Ich hab dich lieb", "Je t'adore", "Люблю тебя", "好きだよ", "사랑해요"
+      ];
+
+      /* =====================================================================
+         3. ÖNCEDEN ÇİZİLMİŞ PARLAMA SPRITE'LARI (shadowBlur OLMADAN 120 FPS)
+         ===================================================================== */
+      const bgGlowCanvas = document.createElement("canvas");
+      bgGlowCanvas.width = 256;
+      bgGlowCanvas.height = 256;
+      (function createBgGlow() {
+        const gCtx = bgGlowCanvas.getContext("2d");
+        const grad = gCtx.createRadialGradient(128, 128, 0, 128, 128, 128);
+        grad.addColorStop(0, "rgba(155, 18, 28, 1)");
+        grad.addColorStop(0.5, "rgba(82, 10, 18, 0.42)");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        gCtx.fillStyle = grad;
+        gCtx.fillRect(0, 0, 256, 256);
+      })();
+
+      const wordGlowCanvas = document.createElement("canvas");
+      wordGlowCanvas.width = 128;
+      wordGlowCanvas.height = 64;
+      (function createWordGlow() {
+        const wCtx = wordGlowCanvas.getContext("2d");
+        const grad = wCtx.createRadialGradient(64, 32, 2, 64, 32, 60);
+        grad.addColorStop(0, "rgba(255, 255, 255, 0.72)");
+        grad.addColorStop(0.45, "rgba(255, 195, 186, 0.26)");
+        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(0, 0, 128, 64);
+      })();
+
+      const emberCanvas = document.createElement("canvas");
+      emberCanvas.width = 16;
+      emberCanvas.height = 16;
+      (function createEmberSprite() {
+        const eCtx = emberCanvas.getContext("2d");
+        const grad = eCtx.createRadialGradient(8, 8, 0, 8, 8, 8);
+        grad.addColorStop(0, "rgba(255, 95, 82, 0.9)");
+        grad.addColorStop(0.45, "rgba(220, 38, 38, 0.35)");
+        grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+        eCtx.fillStyle = grad;
+        eCtx.fillRect(0, 0, 16, 16);
+      })();
+
+      /* =====================================================================
+         4. METİN GENİŞLİKLERİNİ BAŞLANGIÇTA TEK SEFERDE ÖLÇ
+         ===================================================================== */
+      const REF_FONT_SIZE = 20;
+      const langWidthRatios = new Float32Array(LANGS.length);
+      let titleWidthRatio = 1;
+
+      (function premeasureTexts() {
+        const measureCanvas = document.createElement("canvas");
+        const mCtx = measureCanvas.getContext("2d");
+
+        mCtx.font = "500 " + REF_FONT_SIZE + "px " + FONT_FAMILY;
+        for (let i = 0; i < LANGS.length; i++) {
+          langWidthRatios[i] = Math.max(0.5, mCtx.measureText(LANGS[i]).width / REF_FONT_SIZE);
+        }
+
+        mCtx.font = "700 " + REF_FONT_SIZE + "px " + FONT_FAMILY;
+        titleWidthRatio = Math.max(1, mCtx.measureText(TITLE_TEXT).width / REF_FONT_SIZE);
+      })();
+
+      const langsByWidth = LANGS.map(function (_, idx) {
+        return idx;
+      }).sort(function (a, b) {
+        return langWidthRatios[a] - langWidthRatios[b];
+      });
+
+      /* =====================================================================
+         5. PARAMETRİK KALP EĞRİSİ
+            x(t) = 16 sin^3(t)
+            y(t) = 13 cos(t) - 5 cos(2t) - 2 cos(3t) - cos(4t)
+         ===================================================================== */
+      const POLY_SAMPLES = 720;
+      const heartPoly = [];
+      let polyMinX = Infinity;
+      let polyMaxX = -Infinity;
+      let polyMinY = Infinity;
+      let polyMaxY = -Infinity;
+
+      for (let i = 0; i < POLY_SAMPLES; i++) {
+        const t = (i / POLY_SAMPLES) * Math.PI * 2;
+        const sinT = Math.sin(t);
+        const x = 16 * sinT * sinT * sinT;
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+
+        if (x < polyMinX) polyMinX = x;
+        if (x > polyMaxX) polyMaxX = x;
+        if (y < polyMinY) polyMinY = y;
+        if (y > polyMaxY) polyMaxY = y;
+
+        heartPoly.push({ x: x, y: y });
+      }
+
+      const polyWidth = polyMaxX - polyMinX;
+      const polyHeight = polyMaxY - polyMinY;
+
+      function getScanlineSegments(scanY) {
+        const intersections = [];
+        for (let i = 0; i < POLY_SAMPLES; i++) {
+          const p1 = heartPoly[i];
+          const p2 = heartPoly[(i + 1) % POLY_SAMPLES];
+
+          if ((p1.y <= scanY && p2.y > scanY) || (p2.y <= scanY && p1.y > scanY)) {
+            const xHit = p1.x + ((scanY - p1.y) / (p2.y - p1.y)) * (p2.x - p1.x);
+            intersections.push(xHit);
+          }
+        }
+
+        intersections.sort(function (a, b) {
+          return a - b;
+        });
+
+        const segments = [];
+        for (let i = 0; i + 1 < intersections.length; i += 2) {
+          if (intersections[i + 1] - intersections[i] > 0.12) {
+            segments.push([intersections[i], intersections[i + 1]]);
+          }
+        }
+        return segments;
+      }
+
+      /* =====================================================================
+         6. DURUM DEĞİŞKENLERİ VE DİL SEÇİM FONKSİYONLARI
+         ===================================================================== */
+      let W = 0;
+      let H = 0;
+      let dpr = 1;
+      let lastW = 0;
+      let lastH = 0;
+
+      let slots = [];
+      let embers = [];
+
+      let started = false;
+      let audioPlaying = false;
+      let elapsed = 0;
+      let musicClock = 0;
+      let lastFrameTime = 0;
+      let staticDirty = false;
+      let nextMorphAt = TOTAL_BUILD_TIME + 0.5;
+      let rafId = 0;
+
+      let titleFontSize = 18;
+      let titleY = 0;
+      let titleBoxH = 40;
+      let heartCenterX = 0;
+      let heartCenterY = 0;
+      let heartW = 0;
+      let heartH = 0;
+
+      function pickFittingLang(maxW, fontSize, avoidSet) {
+        const minRatio = (maxW * 0.45) / fontSize;
+        const maxRatio = (maxW * 0.98) / fontSize;
+
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const idx = Math.floor(Math.random() * LANGS.length);
+          if (avoidSet && avoidSet.has(idx)) continue;
+          const r = langWidthRatios[idx];
+          if (r >= minRatio && r <= maxRatio) return idx;
+        }
+
+        // Dar yuvalar için sığan en kısa dillerden rastgele seç
+        const candidates = [];
+        for (let i = 0; i < langsByWidth.length; i++) {
+          const idx = langsByWidth[i];
+          if (langWidthRatios[idx] * fontSize > maxW * 0.98) break;
+          if (avoidSet && avoidSet.has(idx)) continue;
+          candidates.push(idx);
+        }
+
+        if (candidates.length > 0) {
+          return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        // Yedek: avoidSet dışında en kısa dil
+        for (let i = 0; i < langsByWidth.length; i++) {
+          const idx = langsByWidth[i];
+          if (!avoidSet || !avoidSet.has(idx)) return idx;
+        }
+        return langsByWidth[0];
+      }
+
+      function pickNextLang(slot) {
+        const avoid = new Set([slot.lang]);
+        const horizRadius = Math.max(slot.maxW * 1.7, 115);
+        const vertRadius = slot.rowH * 2.2;
+
+        for (let i = 0; i < slots.length; i++) {
+          const other = slots[i];
+          if (other === slot) continue;
+          if (
+            Math.abs(other.cx - slot.cx) < horizRadius &&
+            Math.abs(other.cy - slot.cy) < vertRadius
+          ) {
+            avoid.add(other.lang);
+            if (other.nextLang !== -1) {
+              avoid.add(other.nextLang);
+            }
+          }
+        }
+        return pickFittingLang(slot.maxW, slot.fontSize, avoid);
+      }
+
+      function getVisualCenterX(slot) {
+        const curW = Math.min(slot.maxW, langWidthRatios[slot.lang] * slot.fontSize);
+        if (slot.align === "left") return slot.x + curW * 0.5;
+        if (slot.align === "right") return slot.x - curW * 0.5;
+        return slot.x;
+      }
+
+      /* =====================================================================
+         7. ÇİZİM YARDIMCILARI (0 measureText, 0 shadowBlur)
+         ===================================================================== */
+      function drawSlotText(targetCtx, slot, text, color, alpha, scale) {
+        if (alpha <= 0.005) return;
+
+        targetCtx.save();
+        targetCtx.globalAlpha = alpha;
+        targetCtx.font = slot.fontStr;
+        targetCtx.fillStyle = color;
+        targetCtx.textAlign = slot.align;
+        targetCtx.textBaseline = "middle";
+
+        if (scale !== 1) {
+          const vcx = getVisualCenterX(slot);
+          targetCtx.translate(vcx, slot.cy);
+          targetCtx.scale(scale, scale);
+          targetCtx.fillText(text, slot.x - vcx, 0, slot.maxW);
+        } else {
+          targetCtx.fillText(text, slot.x, slot.cy, slot.maxW);
+        }
+
+        targetCtx.restore();
+      }
+
+      function rebuildStaticLayer() {
+        staticCtx.clearRect(0, 0, W, H);
+        staticCtx.textBaseline = "middle";
+        staticCtx.globalAlpha = 1;
+
+        for (let i = 0; i < slots.length; i++) {
+          const slot = slots[i];
+          if (!slot.isStatic) continue;
+
+          staticCtx.font = slot.fontStr;
+          staticCtx.fillStyle = slot.baseColor;
+          staticCtx.textAlign = slot.align;
+          staticCtx.fillText(LANGS[slot.lang], slot.x, slot.cy, slot.maxW);
+        }
+      }
+
+      function renderTitleCache() {
+        titleBoxH = Math.ceil(titleFontSize * 2.2);
+        titleCanvas.width = Math.max(1, Math.floor(W * dpr));
+        titleCanvas.height = Math.max(1, Math.floor(titleBoxH * dpr));
+        titleCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        titleCtx.clearRect(0, 0, W, titleBoxH);
+
+        titleCtx.font = "700 " + titleFontSize.toFixed(2) + "px " + FONT_FAMILY;
+        titleCtx.textAlign = "center";
+        titleCtx.textBaseline = "middle";
+
+        // Hafif katmanlı parlama (shadowBlur kullanmadan)
+        titleCtx.globalAlpha = 0.24;
+        titleCtx.fillStyle = "#ff2e22";
+        titleCtx.fillText(TITLE_TEXT, W * 0.5, titleBoxH * 0.5 + 1);
+
+        titleCtx.globalAlpha = 1;
+        titleCtx.fillStyle = "#ff5b4d";
+        titleCtx.fillText(TITLE_TEXT, W * 0.5, titleBoxH * 0.5);
+      }
+
+      /* =====================================================================
+         8. KALP VE BAŞLIK YERLEŞİMİNİ OLUŞTURMA (ÇAKIŞMASIZ ORGANİK DİZİLİM)
+         ===================================================================== */
+      function buildHeart(alreadyComplete) {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = Math.max(1, window.innerWidth);
+        H = Math.max(1, window.innerHeight);
+        lastW = W;
+        lastH = H;
+
+        const pixelW = Math.floor(W * dpr);
+        const pixelH = Math.floor(H * dpr);
+
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        staticCanvas.width = pixelW;
+        staticCanvas.height = pixelH;
+        staticCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        staticCtx.clearRect(0, 0, W, H);
+
+        const isMobile = W < 540;
+        heartW = Math.min(W * 0.92, H * 0.54);
+        heartH = heartW * (polyHeight / polyWidth) * 1.04;
+
+        // Üst başlık: kalp genişliğine orantılı (~%95)
+        titleFontSize = Math.max(14, Math.min(40, (heartW * 0.95) / titleWidthRatio));
+        const titleGap = Math.max(22, heartH * 0.085);
+
+        const totalBlockH = titleFontSize + titleGap + heartH;
+        const blockTop = Math.max(28, (H - totalBlockH) * 0.5);
+
+        titleY = blockTop + titleFontSize * 0.5;
+        const heartTop = blockTop + titleFontSize + titleGap;
+        heartCenterX = W * 0.5;
+        heartCenterY = heartTop + heartH * 0.5;
+
+        renderTitleCache();
+
+        const scaleX = heartW / polyWidth;
+        const scaleY = heartH / polyHeight;
+        const polyMidY = (polyMinY + polyMaxY) * 0.5;
+
+        const rows = isMobile ? 19 : 23;
+        const rowH = heartH / rows;
+        const baseFont = Math.max(11, Math.min(14.8, rowH * 0.65));
+        const minGap = Math.max(8, baseFont * 0.68);
+
+        const created = [];
+        let tipPlaced = false;
+
+        for (let r = 0; r < rows; r++) {
+          const frac = (r + 0.5) / rows;
+          const scanY = polyMaxY - frac * polyHeight;
+          const segments = getScanlineSegments(scanY);
+          const baseY = heartCenterY - (scanY - polyMidY) * scaleY;
+          const isBottomTipRow = r === rows - 1;
+
+          for (let s = 0; s < segments.length; s++) {
+            const px1 = heartCenterX + segments[s][0] * scaleX;
+            const px2 = heartCenterX + segments[s][1] * scaleX;
+            const segW = px2 - px1;
+
+            // Alt sivri ucu netleştirmek için en son satırda kısa bir dil yerleştir
+            if (isBottomTipRow && segW < baseFont * 2.2) {
+              const tipFs = baseFont * 0.84;
+              const tipMaxW = Math.max(segW, baseFont * 2.6);
+              const tipLang = pickFittingLang(tipMaxW, tipFs, null);
+              created.push({
+                x: heartCenterX,
+                cx: heartCenterX,
+                cy: baseY,
+                align: "center",
+                fontSize: tipFs,
+                fontStr: "500 " + tipFs.toFixed(2) + 
