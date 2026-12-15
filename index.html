@@ -513,4 +513,360 @@
               if (items.length === 0) {
                 const fs = baseFont * 0.92;
                 const lang = pickFittingLang(segW, fs, rowUsed);
-                items.push({ lang: lang, fs: fs, w: Math.min(segW, langWidthRatios[lang] * 
+                items.push({ lang: lang, fs: fs, w: Math.min(segW, langWidthRatios[lang] * fs) });
+                rawW = items[0].w;
+              }
+            }
+
+            if (items.length === 1) {
+              const it = items[0];
+              const cx = (px1 + px2) * 0.5;
+              const maxW = segs.length > 1 ? segW : Math.max(segW, baseFont * 2.5);
+              created.push(makeSlot({
+                x: cx, cx: cx, cy: baseY + (Math.random() - 0.5) * rowH * 0.1,
+                align: "center", fs: it.fs, maxW: maxW, rowH: rowH, lang: it.lang,
+                isEdge: true, normY: frac, isStatic: !!alreadyComplete,
+                r: 255, g: 76, b: 64
+              }));
+            } else {
+              const gapCount = items.length - 1;
+              const minBase = gapCount * minGap * 0.85;
+              const extra = Math.max(0, segW - rawW - minBase);
+              const weights = [];
+              let wSum = 0;
+              for (let g = 0; g < gapCount; g++) {
+                const gw = 0.65 + Math.random() * 0.85;
+                weights.push(gw);
+                wSum += gw;
+              }
+              const gaps = weights.map(function (gw) {
+                return minGap * 0.85 + (gw / wSum) * extra;
+              });
+
+              let cursor = px1;
+              for (let k = 0; k < items.length; k++) {
+                const it = items[k];
+                const isL = k === 0;
+                const isR = k === items.length - 1;
+                const isEdge = isL || isR;
+                const lg = isL ? 0 : gaps[k - 1];
+                const rg = isR ? 0 : gaps[k];
+
+                let xPos = cursor + it.w * 0.5;
+                let align = "center";
+                let maxW = it.w;
+
+                if (isL) {
+                  xPos = px1;
+                  align = "left";
+                  maxW = it.w + Math.max(0, rg * 0.38 - 2);
+                } else if (isR) {
+                  xPos = px2;
+                  align = "right";
+                  maxW = it.w + Math.max(0, lg * 0.38 - 2);
+                } else {
+                  maxW = it.w + Math.max(0, Math.min(lg, rg) * 0.38 - 2) * 2;
+                }
+
+                created.push(makeSlot({
+                  x: xPos,
+                  cx: cursor + it.w * 0.5,
+                  cy: baseY + (Math.random() - 0.5) * rowH * 0.14,
+                  align: align,
+                  fs: it.fs,
+                  maxW: maxW,
+                  rowH: rowH,
+                  lang: it.lang,
+                  isEdge: isEdge,
+                  normY: frac,
+                  isStatic: !!alreadyComplete,
+                  r: isEdge ? 255 : 230 + Math.floor(Math.random() * 20),
+                  g: isEdge ? 76 : 48 + Math.floor(Math.random() * 24),
+                  b: isEdge ? 64 : 44 + Math.floor(Math.random() * 18)
+                }));
+
+                cursor += it.w + rg;
+              }
+            }
+          }
+        }
+
+        if (!tipPlaced) {
+          const tipFs = baseFont * 0.84;
+          const tipW = baseFont * 2.6;
+          created.push(makeSlot({
+            x: heartCenterX, cx: heartCenterX, cy: heartCenterY + heartH * 0.485,
+            align: "center", fs: tipFs, maxW: tipW, rowH: rowH,
+            lang: pickFittingLang(tipW, tipFs, null),
+            isEdge: true, normY: 1, isStatic: !!alreadyComplete,
+            r: 255, g: 76, b: 64
+          }));
+        }
+
+        const maxStart = TOTAL_BUILD_TIME - APPEAR_DUR;
+        for (let i = 0; i < created.length; i++) {
+          const s = created[i];
+          if (!alreadyComplete) {
+            const lead = s.isEdge ? -0.09 : 0.05;
+            const order = Math.max(0, Math.min(1, s.normY * 0.86 + lead + (Math.random() - 0.5) * 0.16));
+            s.appearAt = 0.15 + order * (maxStart - 0.15);
+          }
+        }
+
+        slots = created;
+        if (alreadyComplete) {
+          rebuildStaticLayer();
+          staticDirty = false;
+        }
+
+        embers = [];
+        for (let i = 0; i < 14; i++) {
+          embers.push({
+            x: heartCenterX + (Math.random() - 0.5) * heartW * 1.15,
+            y: heartCenterY + (Math.random() - 0.5) * heartH * 1.15,
+            vy: 6 + Math.random() * 10,
+            phase: Math.random() * Math.PI * 2,
+            amp: 6 + Math.random() * 12,
+            size: 3 + Math.random() * 4.5,
+            alpha: 0.12 + Math.random() * 0.22
+          });
+        }
+      }
+
+      /* =====================================================================
+         8. DİL DÖNÜŞÜMÜ VE 120 HZ ANİMASYON DÖNGÜSÜ
+         ===================================================================== */
+      function triggerRandomMorph(nowElapsed) {
+        let active = 0;
+        for (let i = 0; i < slots.length; i++) {
+          if (slots[i].morphStart >= 0) active++;
+        }
+        if (active >= 5 || slots.length === 0) return;
+
+        for (let a = 0; a < 24; a++) {
+          const s = slots[Math.floor(Math.random() * slots.length)];
+          if (!s.isStatic || s.morphStart >= 0) continue;
+          s.nextLang = pickNextLang(s);
+          s.morphStart = nowElapsed;
+          s.morphDur = 2.8 + Math.random() * 0.9;
+          s.swapped = false;
+          s.isStatic = false;
+          staticDirty = true;
+          return;
+        }
+      }
+
+      function renderFrame(nowMs) {
+        const now = nowMs * 0.001;
+        const dt = Math.min(0.05, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+        elapsed += dt;
+
+        musicClock += dt;
+        if (bgm && !bgm.paused && bgm.currentTime > 0) {
+          const diff = bgm.currentTime - musicClock;
+          musicClock = Math.abs(diff) > 0.35 ? bgm.currentTime : musicClock + diff * 0.08;
+        }
+
+        const phase = (musicClock * BASS_HZ) % 1;
+        const p1 = Math.pow(0.5 + 0.5 * Math.sin(phase * Math.PI * 2 - Math.PI * 0.5), 2.4);
+        const p2 = Math.pow(0.5 + 0.5 * Math.sin(phase * Math.PI * 4 - Math.PI * 0.5), 3.0) * 0.2;
+        const beat = Math.min(1, p1 * 0.84 + p2);
+
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, W, H);
+
+        const intro = Math.min(1, elapsed / 2.2);
+        const aura = Math.max(heartW, heartH) * (1.42 + beat * 0.1);
+        ctx.save();
+        ctx.globalAlpha = intro * (0.24 + beat * 0.28);
+        ctx.drawImage(bgGlowCanvas, heartCenterX - aura * 0.5, heartCenterY - aura * 0.5, aura, aura);
+        ctx.restore();
+
+        if (intro > 0.05) {
+          const topB = heartCenterY - heartH * 0.65;
+          const botB = heartCenterY + heartH * 0.65;
+          for (let i = 0; i < embers.length; i++) {
+            const em = embers[i];
+            em.y -= em.vy * dt;
+            if (em.y < topB) {
+              em.y = botB;
+              em.x = heartCenterX + (Math.random() - 0.5) * heartW * 1.1;
+            }
+            const ex = em.x + Math.sin(elapsed * 0.8 + em.phase) * em.amp;
+            ctx.globalAlpha = em.alpha * intro * (0.75 + beat * 0.45);
+            ctx.drawImage(emberCanvas, ex - em.size * 0.5, em.y - em.size * 0.5, em.size, em.size);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        const titleAlpha = Math.min(1, elapsed / 1.4) * (0.9 + beat * 0.1);
+        if (titleAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = titleAlpha;
+          ctx.drawImage(titleCanvas, 0, titleY - titleBoxH * 0.5, W, titleBoxH);
+          ctx.restore();
+        }
+
+        if (elapsed >= TOTAL_BUILD_TIME && elapsed >= nextMorphAt) {
+          triggerRandomMorph(elapsed);
+          nextMorphAt = elapsed + 0.55 + Math.random() * 0.45;
+        }
+
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          if (!s.isStatic && s.morphStart < 0) {
+            if ((elapsed - s.appearAt) / APPEAR_DUR >= 1) {
+              s.isStatic = true;
+              drawSlotText(staticCtx, s, LANGS[s.lang], s.baseColor, 1, 1);
+            }
+          } else if (s.morphStart >= 0) {
+            if ((elapsed - s.morphStart) / s.morphDur >= 1) {
+              if (!s.swapped && s.nextLang !== -1) s.lang = s.nextLang;
+              s.nextLang = -1;
+              s.morphStart = -1;
+              s.swapped = false;
+              s.isStatic = true;
+              staticDirty = true;
+            }
+          }
+        }
+
+        if (staticDirty) {
+          rebuildStaticLayer();
+          staticDirty = false;
+        }
+
+        const heartScale = 1 + beat * 0.018;
+        ctx.save();
+        ctx.translate(heartCenterX, heartCenterY);
+        ctx.scale(heartScale, heartScale);
+        ctx.translate(-heartCenterX, -heartCenterY);
+
+        ctx.drawImage(staticCanvas, 0, 0, W, H);
+
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          if (s.isStatic) continue;
+
+          if (s.morphStart >= 0) {
+            const t = Math.min(1, Math.max(0, (elapsed - s.morphStart) / s.morphDur));
+            if (t >= 0.48 && !s.swapped && s.nextLang !== -1) {
+              s.lang = s.nextLang;
+              s.swapped = true;
+            }
+
+            const mix = Math.pow(Math.sin(t * Math.PI), 1.15);
+            const curW = Math.min(s.maxW, langWidthRatios[s.lang] * s.fontSize);
+            const vcx = getVisualCenterX(s);
+            const gw = Math.max(46, curW * 1.45);
+            const gh = s.fontSize * 2.7;
+
+            ctx.save();
+            ctx.globalAlpha = mix * 0.82;
+            ctx.drawImage(wordGlowCanvas, vcx - gw * 0.5, s.cy - gh * 0.5, gw, gh);
+            ctx.restore();
+
+            const color = "rgb(" +
+              Math.round(s.r + (255 - s.r) * mix) + "," +
+              Math.round(s.g + (255 - s.g) * mix) + "," +
+              Math.round(s.b + (255 - s.b) * mix) + ")";
+            drawSlotText(ctx, s, LANGS[s.lang], color, 1, 1 + mix * 0.045);
+          } else {
+            const t = (elapsed - s.appearAt) / APPEAR_DUR;
+            if (t <= 0) continue;
+
+            const c = Math.min(1, t);
+            const ease = 1 - Math.pow(1 - c, 3);
+            const shimmer = Math.sin(c * Math.PI) * 0.65;
+
+            if (shimmer > 0.05) {
+              const curW = Math.min(s.maxW, langWidthRatios[s.lang] * s.fontSize);
+              const vcx = getVisualCenterX(s);
+              const gw = Math.max(42, curW * 1.35);
+              const gh = s.fontSize * 2.4;
+              ctx.save();
+              ctx.globalAlpha = shimmer * 0.55;
+              ctx.drawImage(wordGlowCanvas, vcx - gw * 0.5, s.cy - gh * 0.5, gw, gh);
+              ctx.restore();
+            }
+
+            const color = "rgb(" +
+              Math.round(s.r + (255 - s.r) * shimmer * 0.7) + "," +
+              Math.round(s.g + (255 - s.g) * shimmer * 0.7) + "," +
+              Math.round(s.b + (255 - s.b) * shimmer * 0.7) + ")";
+            drawSlotText(ctx, s, LANGS[s.lang], color, ease, 0.84 + 0.16 * ease);
+          }
+        }
+
+        ctx.restore();
+        window.requestAnimationFrame(renderFrame);
+      }
+
+      /* =====================================================================
+         9. BAŞLATMA VE OLAY BAĞLANTILARI
+         ===================================================================== */
+      function tryStartAudio() {
+        if (!bgm || audioPlaying) return;
+        try {
+          bgm.loop = true;
+          bgm.volume = 1;
+          const p = bgm.play();
+          if (p && typeof p.then === "function") {
+            p.then(function () { audioPlaying = true; }).catch(function () {});
+          } else {
+            audioPlaying = true;
+          }
+        } catch (err) {}
+      }
+
+      function handleStart() {
+        tryStartAudio();
+        if (started) return;
+        started = true;
+
+        startOverlay.style.opacity = "0";
+        startOverlay.style.pointerEvents = "none";
+        window.setTimeout(function () {
+          startOverlay.style.display = "none";
+        }, 600);
+
+        if (slots.length === 0 || W <= 1 || H <= 1) {
+          buildHeart(false);
+        }
+
+        elapsed = 0;
+        musicClock = 0;
+        nextMorphAt = TOTAL_BUILD_TIME + 0.5;
+        lastFrameTime = performance.now() * 0.001;
+        window.requestAnimationFrame(renderFrame);
+      }
+
+      window.__startLove = handleStart;
+      startBtn.addEventListener("click", handleStart);
+      startOverlay.addEventListener("click", handleStart);
+
+      try {
+        buildHeart(false);
+      } catch (err) {}
+
+      let resizeTimer = 0;
+      window.addEventListener("resize", function () {
+        const nw = window.innerWidth;
+        const nh = window.innerHeight;
+        if (Math.abs(nw - lastW) < 8 && Math.abs(nh - lastH) < 100) return;
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () {
+          buildHeart(started && elapsed >= TOTAL_BUILD_TIME);
+        }, 120);
+      });
+
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && started) {
+          lastFrameTime = performance.now() * 0.001;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
